@@ -171,6 +171,7 @@ input[type=range]{width:100%;min-height:44px;accent-color:var(--vio)}
 .trimnums .ptime{color:#ff8a95;min-width:2.6rem;text-align:center}
 .trimnums .grp{display:inline-flex;align-items:center;gap:.2rem;white-space:nowrap}
 .esthint{font-size:.72rem;color:var(--muted);margin-top:.35rem;text-align:center;line-height:1.35}
+body.busy .step, body.busy #downloadBtn{pointer-events:none;user-select:none}
 
 </style>
 </head>
@@ -1610,6 +1611,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     locked = on;
     generateBtn.disabled = on || !items.length;
     generateBtn.textContent = on ? "⏳ Generating…" : "⚡ Generate pack";
+    document.body.classList.toggle("busy", on);
+    /* While generating, every control is fully non-interactive (pointer,
+       keyboard and focus) via inert - no visual change. Only the progress
+       display and the Generate button state stay live. Re-enabled on
+       done/failed. */
+    document.querySelectorAll(".step").forEach(function (el) { el.inert = on; });
+    downloadBtn.inert = on;
   }
 
   generateBtn.addEventListener("click", function () {
