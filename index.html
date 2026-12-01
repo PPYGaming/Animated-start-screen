@@ -1066,7 +1066,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       var q0 = -1, mt0 = 0, q1 = -1, mt1 = 0;
       var rates = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60];
       function snap(f) {
-        for (var i = 0; i < rates.length; i++) if (Math.abs(f - rates[i]) < 0.6) return rates[i];
+        /* within 4% of a common rate it IS that rate (timer jitter on
+           real devices reads 28.8 for 29.97 etc.) */
+        for (var i = 0; i < rates.length; i++) if (Math.abs(f - rates[i]) / rates[i] < 0.04) return rates[i];
         return Math.round(f * 100) / 100;
       }
       setTimeout(function () { finish(); }, 6000);
