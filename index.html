@@ -265,7 +265,7 @@ body.busy .step, body.busy #downloadBtn{pointer-events:none;user-select:none}
   <footer class="footer rise" style="--i:6">
     <b>How to use:</b> open the .mcpack with Minecraft, then turn it on under Settings → Global Resources.<br>
     Buttons are glass-look (rounded + translucent) — Bedrock can't do real blur.<br>
-    Made with ❤️ by <b>TamilCrafters Studio</b> · v1.7.2 (1 Dec)
+    Made with ❤️ by <b>TamilCrafters Studio</b> · v1.7.3 (1 Dec)
   </footer>
 </main>
 
@@ -343,7 +343,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   /* Every frame file carries the studio name so credit survives extraction. */
   var TCS_FRAME_BASE = "tamil_crafters_studio_frame_";
 
-  function buildBgUi(frameCount, fps) {
+  function buildBgUi(frameCount, fps, frameExt) {
     var dur = Math.round((1 / fps) * 1000) / 1000;
     var o = { namespace: "tc_start_bg" };
     o["bg_anim"] = { anim_type: "offset", easing: "linear", duration: dur, from: "$bg_offset", to: "$bg_offset" };
@@ -358,7 +358,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     var controls = [];
     for (var j = 1; j <= frameCount; j++) {
       var c = {};
-      c[pad3(j) + "@tc_start_bg.bg_img"] = { "$frame": TCS_FRAME_BASE + pad3(j) };
+      c[pad3(j) + "@tc_start_bg.bg_img"] = { "$frame": TCS_FRAME_BASE + pad3(j) + (frameExt || ".png") };
       controls.push(c);
     }
     o["bg_base"] = {
@@ -367,7 +367,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         bg_stack_panel: {
           type: "stack_panel", size: ["100%", "100%"],
           anchor_from: "top_left", anchor_to: "top_left",
-          offset: "@tc_start_bg.frame_001",
+          offset: "@tc_start_bg.frame_" + pad3(1),
           controls: controls
         }
       }]
@@ -523,7 +523,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     files.push({ path: "pack_icon.png", binary: "icon" });
     files.push({ path: "ui/_ui_defs.json", json: buildUiDefs() });
     files.push({ path: "ui/start_screen.json", json: buildStartScreen() });
-    files.push({ path: "ui/tc_start_bg.json", json: buildBgUi(opts.frameCount, opts.fps) });
+    files.push({ path: "ui/tc_start_bg.json", json: buildBgUi(opts.frameCount, opts.fps, opts.frameExt) });
     files.push({ path: "ui/tc_start_screen.json", json: buildStartUi() });
     files.push({ path: "textures/ui/tc_button.png", binary: "button_normal" });
     files.push({ path: "textures/ui/tc_button_hover.png", binary: "button_hover" });
