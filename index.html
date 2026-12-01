@@ -1848,19 +1848,20 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (frameBlobs.length < 2 && !(items.length === 1 && items[0].kind === "image")) {
         showMessage("Only 1 frame — the background will not animate. Use a video or more frames.", "warn");
       }
-      if (!atlasOn) return { frames: frameBlobs, atlases: null };
+      if (!atlasOn) return { frames: frameBlobs, atlases: null, thumb: result.thumb };
       setProgress(50, "Building texture atlases 🗺️");
       return assembleAtlases(frameBlobs, q, function (done) {
         setProgress(50 + Math.round(done / frameBlobs.length * 8), "Building texture atlases 🗺️ (" + done + "/" + frameBlobs.length + ")");
-      }).then(function (r) { return { frames: frameBlobs, atlases: r }; });
+      }).then(function (r) { return { frames: frameBlobs, atlases: r, thumb: result.thumb }; });
     }).then(function (packed) {
       var frameBlobs = packed.frames;
       var atlases = packed.atlases;
+      var thumb = packed.thumb;
       setProgress(58, "Painting glass buttons 🔘");
       return Promise.all([
         pixelsToPngBlob(G.buildButtonPixels(false)),
         pixelsToPngBlob(G.buildButtonPixels(true)),
-        buildPackIcon(result.thumb)
+        buildPackIcon(thumb)
       ]).then(function (arts) {
         setProgress(66, "Writing pack files 📝");
         var displayName = sanitizeDisplay(packnameInput.value);
