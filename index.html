@@ -1063,19 +1063,38 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
       if (!("requestVideoFrameCallback" in HTMLVideoElement.prototype)) { done(30); return; }
       var deltas = [], last = null;
+      var q0 = -1, mt0 = 0, q1 = -1, mt1 = 0;
+      var rates = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60];
+      function snap(f) {
+        for (var i = 0; i < rates.length; i++) if (Math.abs(f - rates[i]) < 0.6) return rates[i];
+        return Math.round(f * 100) / 100;
+      }
       setTimeout(function () { finish(); }, 6000);
       function finish() {
         if (deltas.length < 3) return done(30);
         deltas.sort(function (a, b) { return a - b; });
         var med = deltas[Math.floor(deltas.length / 2)];
         var f = med > 0 ? 1 / med : 30;
-        var rates = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60];
-        for (var i = 0; i < rates.length; i++) if (Math.abs(f - rates[i]) < 0.6) return done(rates[i]);
-        done(Math.round(f * 100) / 100);
+        var rFps = snap(f);
+        /* Some devices throttle rVFC (low-refresh screens, power saving),
+           which halves the measured rate and would turn a 30 fps video
+           into a 15 fps slideshow. Cross-check with the count of frames
+           actually presented per media second; if that is ~2x higher,
+           the callback was throttled, not the video. */
+        if (v.getVideoPlaybackQuality && q1 > q0 && mt1 - mt0 > 0.5) {
+          var pFps = (q1 - q0) / (mt1 - mt0);
+          if (pFps > rFps * 1.5) return done(snap(pFps));
+        }
+        done(rFps);
       }
       v.onloadeddata = function () {
         v.requestVideoFrameCallback(function cb(now, meta) {
           if (settled) return;
+          if (v.getVideoPlaybackQuality) {
+            var tp = v.getVideoPlaybackQuality().totalVideoFrames;
+            if (q0 < 0) { q0 = tp; mt0 = meta.mediaTime; }
+            q1 = tp; mt1 = meta.mediaTime;
+          }
           if (last != null) { var dd = meta.mediaTime - last; if (dd > 0.001 && dd < 0.5) deltas.push(dd); }
           last = meta.mediaTime;
           if (deltas.length >= 12) { finish(); return; }
