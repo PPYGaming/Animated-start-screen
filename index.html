@@ -231,7 +231,12 @@ input[type=range]{width:100%;min-height:44px;accent-color:var(--vio)}
       <div class="lab"><span class="num">4</span><span>Animation settings</span></div>
       <div class="opts">
         <div class="row">
-          <div class="rl"><span class="mid">every frame of your video · native frame rate · source resolution · JPEG q80 · never sped up · pack cap 500 MB</span></div>
+          <label class="chip"><input type="radio" name="quality" value="high" checked><span>High</span></label>
+          <label class="chip"><input type="radio" name="quality" value="medium"><span>Medium</span></label>
+          <label class="chip"><input type="radio" name="quality" value="low"><span>Low</span></label>
+        </div>
+        <div class="row">
+          <div class="rl"><span class="mid" id="qualityDesc">source resolution · JPEG q80 · native frame rate · never sped up · pack cap 500 MB</span></div>
         </div>
       </div>
       <div class="est">
@@ -259,7 +264,7 @@ input[type=range]{width:100%;min-height:44px;accent-color:var(--vio)}
   <footer class="footer rise" style="--i:6">
     <b>How to use:</b> open the .mcpack with Minecraft, then turn it on under Settings → Global Resources.<br>
     Buttons are glass-look (rounded + translucent) — Bedrock can't do real blur.<br>
-    Made with ❤️ by <b>TamilCrafters Studio</b> · v1.7.1 (1 Dec)
+    Made with ❤️ by <b>TamilCrafters Studio</b> · v1.7.2 (1 Dec)
   </footer>
 </main>
 
@@ -574,6 +579,32 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   var MAX_MUSIC = 20 * 1024 * 1024;    // .ogg
   var JPEG_Q = 0.8;        // frames are JPEG q80 - Bedrock reads .jpg textures
   var JPEG_Q_LO = 0.45;    // fallback quality when q80 would exceed the cap
+
+  /* Quality levels (v1.7.2): the frame count, native frame rate and 1:1
+     playback speed NEVER change - only per-frame JPEG quality and capture
+     resolution, which shrink both pack size and decoded in-game memory. */
+  var QUALITY_LEVELS = {
+    high:   { s: 1,    q: 0.8,  desc: "source resolution · JPEG q80 · native frame rate · never sped up · pack cap 500 MB" },
+    medium: { s: 0.75, q: 0.65, desc: "75% resolution · JPEG q65 · native frame rate · every frame kept · smaller pack + less in-game memory" },
+    low:    { s: 0.5,  q: 0.5,  desc: "50% resolution · JPEG q50 · native frame rate · every frame kept · smallest pack + least in-game memory" }
+  };
+  function currentLevel() {
+    var r = document.querySelector('input[name="quality"]:checked');
+    return (r && QUALITY_LEVELS[r.value]) || QUALITY_LEVELS.high;
+  }
+  /* JPEG size vs quality, calibrated on this content class: q80 = 1.0,
+     q60 = 0.695 (measured). */
+  function qRatio(q) { return Math.max(0.3, 1.525 * q - 0.22); }
+  /* Per-frame KB at a level: measured native-res q80 anchor x pixel scale
+     x quality ratio; "lo" = the measured q45 anchor at the level's scale. */
+  function kbAtLevel(it, lvl, lo) {
+    var base = lo ? (it.kbLo || (it.kb || fallbackKB(it)) * 0.6) : (it.kb || fallbackKB(it));
+    return base * lvl.s * lvl.s * (lo ? 1 : qRatio(lvl.q));
+  }
+  function levelDims(it) {
+    var d = itemDims(it), s = currentLevel().s;
+    return [Math.max(2, Math.round(d[0] * s / 2) * 2), Math.max(2, Math.round(d[1] * s / 2) * 2)];
+  }
   var GIF_FPS = 30;        // GIFs expose no native rate; sampled at this rate
   var MAX_SRC_W = 1920;    // wider sources are downscaled to this (Bedrock-sane)
 
@@ -660,15 +691,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     var sum = nat.reduce(function (a, b) { return a + b; }, 0);
     /* Per-frame size is measured from the actual clip (it.kb / it.kbLo),
        because image size varies 3-5x with content; constants are fallback. */
-    function weighted(field, scale) {
+    var lvl = currentLevel();
+    function weighted(field) {
       return nat.reduce(function (a, n, i) {
-        var kb = field === "lo" ? (items[i].kbLo || (items[i].kb || fallbackKB(items[i])) * 0.6) : (items[i].kb || fallbackKB(items[i]));
-        return a + n * kb;
+        return a + n * kbAtLevel(items[i], lvl, field === "lo");
       }, 0) / sum;
     }
     var avgKB = weighted("hi");
     var frameBudget = Math.max(1, Math.floor((MAX_PACK_MB - musicMB - PACK_OVERHEAD_MB) / (avgKB * CAP_MARGIN)));
-    var q = JPEG_Q, over = false;
+    var q = lvl.q, over = false;
     if (sum > frameBudget) {
       var avgLo = weighted("lo");
       var budgetLo = Math.max(1, Math.floor((MAX_PACK_MB - musicMB - PACK_OVERHEAD_MB) / (avgLo * CAP_MARGIN)));
@@ -691,9 +722,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function updateEstimate() {
     var d = distribute();
     if (!d.total) { estFrames.textContent = "–"; estSize.textContent = "–"; if (estHint) estHint.hidden = true; if (estMem) estMem.hidden = true; return; }
+    var lvl2 = currentLevel();
     var mb = d.alloc.reduce(function (a, n, i) {
-      var kb = d.q === JPEG_Q_LO ? (items[i].kbLo || (items[i].kb || fallbackKB(items[i])) * 0.6) : (items[i].kb || fallbackKB(items[i]));
-      return a + n * kb;
+      return a + n * kbAtLevel(items[i], lvl2, d.q === JPEG_Q_LO);
     }, 0) + (musicFile ? musicFile.size / (1024 * 1024) : 0) + 0.15;
     var onlyImage = items.length === 1 && items[0].kind === "image";
     var fpsTxt = (Math.round(d.fps * 100) / 100) + " FPS";
@@ -713,7 +744,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
        each and phones have failed packs far below desktop budgets. */
     if (estMem) {
       var motion = items.filter(function (it) { return it.kind !== "image"; })[0];
-      var dims = motion ? itemDims(motion) : itemDims(items[0]);
+      var dims = motion ? levelDims(motion) : levelDims(items[0]);
       var decodedGB = d.total * dims[0] * dims[1] * 4 / 1e9;
       if (decodedGB >= 0.9) {
         estMem.textContent = "⚠️ Decodes to ≈ " + decodedGB.toFixed(1) + " GB in memory (" + d.total + " frames × " + dims[0] + "×" + dims[1] + ") — phones may fail to load very long videos. If Minecraft crashes or the screen stays black, use a shorter clip.";
@@ -1131,8 +1162,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   function bindDrop(drop, input, picker) {
-    drop.addEventListener("click", function () { if (!locked) input.click(); });
-    drop.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && !locked) { e.preventDefault(); input.click(); } });
+    /* Only the drop zone's own surface / empty state opens the picker:
+       clicks from clip rows, the preview, play/pause and trim controls
+       (all inside .fileinfo) must never open it. */
+    drop.addEventListener("click", function (e) {
+      if (locked) return;
+      if (e.target && e.target.closest && e.target.closest(".fileinfo")) return;
+      input.click();
+    });
+    drop.addEventListener("keydown", function (e) { if (e.target === drop && (e.key === "Enter" || e.key === " ") && !locked) { e.preventDefault(); input.click(); } });
     input.addEventListener("change", function () { picker(input.files[0]); input.value = ""; });
     ["dragover", "dragenter"].forEach(function (ev) {
       drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
@@ -1147,6 +1185,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     });
   }
 
+  var qualityDesc = $("qualityDesc");
+  document.querySelectorAll('input[name="quality"]').forEach(function (r) {
+    r.addEventListener("change", function () {
+      var lvl = currentLevel();
+      if (qualityDesc) qualityDesc.textContent = lvl.desc;
+      updateEstimate();
+    });
+  });
   bindDrop(mediaDrop, mediaInput, onMediaPicked);
   bindDrop(musicDrop, musicInput, onMusicPicked);
   addMediaBtn.addEventListener("click", function (e) {
@@ -1217,7 +1263,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       video.src = url;
     }).then(function () {
       var nd = capDims(video.videoWidth, video.videoHeight);
-      if (nd[0] > 0 && nd[1] > 0) { tw = nd[0]; th = nd[1]; canvas.width = tw; canvas.height = th; }
+      if (nd[0] > 0 && nd[1] > 0) {
+        var rs = Math.min(1, tw / nd[0]);
+        tw = Math.max(2, Math.round(nd[0] * rs / 2) * 2);
+        th = Math.max(2, Math.round(nd[1] * rs / 2) * 2);
+        canvas.width = tw; canvas.height = th;
+      }
       if (!(t1 > t0)) { t0 = 0; t1 = video.duration; }
       /* Capture by playing the clip once at 1x and grabbing every presented
          frame: many videos have spots where random seeks never finish
@@ -1225,14 +1276,80 @@ https://github.com/nodeca/pako/blob/main/LICENSE
          the start, then capture in real time. If the decoder drops a frame
          under load the previous frame is duplicated, so the count and the
          1:1 speed always hold. */
+      /* Capture by playing the clip once at 1x and grabbing every presented
+         frame: many videos have spots where random seeks never finish
+         (15-45s each), but sequential playback is smooth - so one seek to
+         the start, then capture in real time. If the decoder drops a frame
+         under load the previous frame is duplicated, so the count and the
+         1:1 speed always hold.
+         Phone-proofing (v1.7.2): keep the screen awake with the Wake Lock
+         API (the OS pauses video when the screen locks), auto-resume
+         playback when the tab returns to the foreground or the browser
+         pauses the video, and NEVER abort the pack on a stall: a progress
+         watchdog reseeks/resumes at the stuck spot, and if a spot truly
+         will not decode after many tries, the remaining frames are padded
+         with the last good frame so the pack always completes with every
+         frame at 1:1 speed. No wall-clock timeout anywhere. */
       return seekRobust(video, Math.min(t0 + 0.001, t1 - 0.05)).then(function () {
         return new Promise(function (resolve2, reject2) {
           var frameDur = (t1 - t0) / count;
-          var i = 0, finishing = false;
-          var guard = setTimeout(function () { cleanup(); reject2(new Error("capture timeout")); }, (t1 - t0) * 1000 * 3 + 120000);
+          var i = 0, finishing = false, settled = false;
+          var lastBlob = null;
+          var lastProgress = performance.now();
+          var lastCount = 0, stalls = 0, recovering = false, rvfcPending = false;
+          var wakeLock = null;
+
+          function acquireWakeLock() {
+            if (navigator.wakeLock && navigator.wakeLock.request) {
+              navigator.wakeLock.request("screen").then(function (wl) { wakeLock = wl; }).catch(function () {});
+            }
+          }
+          acquireWakeLock();
+          function onVis() {
+            if (settled) return;
+            if (document.visibilityState === "visible") {
+              acquireWakeLock();
+              if (!finishing && video.paused && !video.ended) video.play().catch(function () {});
+            }
+          }
+          document.addEventListener("visibilitychange", onVis);
+          function onPause() {
+            if (settled || finishing || video.ended) return;
+            setTimeout(function () {
+              if (!settled && !finishing && video.paused && !video.ended) video.play().catch(function () {});
+            }, 150);
+          }
+          video.addEventListener("pause", onPause);
+
+          /* progress watchdog: fires every 2s; only acts when NO frame has
+             been encoded for 8s+. A slow phone encoding at 0.25x speed is
+             fine - progress keeps the watchdog quiet forever. */
+          var watchdog = setInterval(function () {
+            if (settled || finishing) return;
+            var now = performance.now();
+            if (blobs.length > lastCount) { lastCount = blobs.length; lastProgress = now; stalls = 0; return; }
+            if (now - lastProgress < 8000) return;
+            stalls++;
+            if (stalls >= 12) { finish(); return; }
+            recover();
+          }, 2000);
+
           function cleanup() {
-            clearTimeout(guard);
+            settled = true;
+            clearInterval(watchdog);
+            document.removeEventListener("visibilitychange", onVis);
+            video.removeEventListener("pause", onPause);
+            video.removeEventListener("ended", finish);
+            if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
             try { video.pause(); } catch (e) {}
+          }
+          function armFrame() {
+            if (rvfcPending || settled || finishing) return;
+            rvfcPending = true;
+            video.requestVideoFrameCallback(function (now, meta) {
+              rvfcPending = false;
+              onFrame(now, meta);
+            });
           }
           function encodeCurrent() {
             drawCover(ctx, video, video.videoWidth, video.videoHeight, tw, th);
@@ -1242,31 +1359,53 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               drawCover(firstThumb.getContext("2d"), video, video.videoWidth, video.videoHeight, 256, 256);
             }
             canvasToJpegBlob(canvas, q || JPEG_Q).then(function (b) {
+              if (settled) return;
+              lastBlob = b;
               blobs.push(b);
               onProgress(blobs.length, count);
-              if (finishing && blobs.length >= count) { cleanup(); resolve2(); }
-            }).catch(function () { cleanup(); reject2(new Error("encode")); });
+            }).catch(function () { if (!settled) { cleanup(); reject2(new Error("encode")); } });
           }
           function finish() {
             if (finishing) return;
             finishing = true;
             try { video.pause(); } catch (e) {}
-            /* pad any frames not yet captured with the current frame */
-            while (blobs.length + 0 < count && i < count) { i++; encodeCurrent(); }
-            if (blobs.length >= count) { cleanup(); resolve2(); }
+            /* let in-flight encodes land, then pad the rest with the last
+               good frame so count and 1:1 speed always hold */
+            var t = setInterval(function () {
+              if (settled) { clearInterval(t); return; }
+              if (blobs.length < i) return;
+              if (!lastBlob) { encodeCurrent(); return; }
+              clearInterval(t);
+              while (blobs.length < count) { blobs.push(lastBlob); onProgress(blobs.length, count); }
+              cleanup(); resolve2();
+            }, 100);
+          }
+          function recover() {
+            if (recovering || settled || finishing) return;
+            recovering = true;
+            lastProgress = performance.now();
+            /* reseek to the next needed frame time (seekRobust nudges
+               around it), resume playback, re-arm the frame callback */
+            var target = Math.min(t0 + (i + 0.5) * frameDur, Math.max(t0, t1 - frameDur));
+            seekRobust(video, target).then(function () {
+              return video.play().catch(function () {});
+            }).then(function () {
+              recovering = false;
+              armFrame();
+            });
           }
           function onFrame(now, meta) {
-            if (finishing) return;
+            if (finishing || settled) return;
             var mt = meta.mediaTime;
             var due = Math.min(count, Math.max(0, Math.ceil((mt - t0 - frameDur / 2) / frameDur + 0.0005)));
             while (i < due) { i++; encodeCurrent(); }
             if (i >= count || mt >= t1 - frameDur / 2) { finish(); return; }
-            video.requestVideoFrameCallback(onFrame);
+            armFrame();
           }
           video.addEventListener("ended", finish);
           if (video.readyState >= 2) start(); else video.addEventListener("canplay", start, { once: true });
           function start() {
-            video.requestVideoFrameCallback(onFrame);
+            armFrame();
             video.play().catch(function () { cleanup(); reject2(new Error("play")); });
           }
         });
@@ -1306,8 +1445,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       img.src = url;
     }).then(function (r) {
       var img = r.img, url = r.url;
-      var nd = capDims(img.naturalWidth, img.naturalHeight);
-      if (nd[0] > 0 && nd[1] > 0) { tw = nd[0]; th = nd[1]; canvas.width = tw; canvas.height = th; }
+      var nd = capDims(video.videoWidth, video.videoHeight);
+      if (nd[0] > 0 && nd[1] > 0) {
+        var rs = Math.min(1, tw / nd[0]);
+        tw = Math.max(2, Math.round(nd[0] * rs / 2) * 2);
+        th = Math.max(2, Math.round(nd[1] * rs / 2) * 2);
+        canvas.width = tw; canvas.height = th;
+      }
       var start = performance.now();
       function waitUntil(ms) {
         return new Promise(function (res) {
@@ -1451,6 +1595,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (!items.length || locked) return;
     showMessage("");
     setFormLocked(true);
+    document.querySelectorAll("video.tprev").forEach(function (pv) { try { pv.pause(); } catch (e) {} });
     downloadBtn.disabled = true;
     framesPreview.hidden = true;
     fpStrip.innerHTML = "";
@@ -1473,7 +1618,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           setProgress(4 + Math.round((doneAll + done) / totalAll * 46),
             (items.length > 1 ? "Clip " + (idx + 1) + "/" + items.length + " · " : "") + "Frame " + (doneAll + done) + "/" + totalAll + " 🎞️");
         };
-        var dim = itemDims(it);
+        var dim = levelDims(it);
         var tw = dim[0], th = dim[1];
         var p;
         if (it.kind === "video") {
@@ -1556,7 +1701,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       });
     }).catch(function (err) {
       console.error(err);
-      showMessage("Generation failed (" + (err && err.message ? err.message : "unknown") + "). Try a shorter/smaller video, 540p, or fewer frames.", "error");
+      showMessage("Generation failed (" + (err && err.message ? err.message : "unknown") + "). Please try again - if it repeats, use a shorter clip.", "error");
       setProgress(0, "");
       bar.hidden = true;
       setFormLocked(false);
