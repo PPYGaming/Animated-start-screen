@@ -126,7 +126,7 @@ input[type=range]{width:100%;min-height:44px;accent-color:var(--vio)}
 [hidden]{display:none!important}
 
 /* trim step + slider caption spacing */
-.rl span.mid{flex:1;text-align:center;padding:0 .6rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rl span.mid{flex:1;min-width:0;text-align:center;padding:0 .6rem;overflow-wrap:break-word}
 #trimStep .row{margin-bottom:.2rem}
 
 /* media items list (multi-clip) */
@@ -275,7 +275,7 @@ body.busy .step, body.busy #downloadBtn{pointer-events:none;user-select:none}
   <footer class="footer rise" style="--i:6">
     <b>How to use:</b> open the .mcpack with Minecraft, then turn it on under Settings → Global Resources.<br>
     Buttons are glass-look (rounded + translucent) — Bedrock can't do real blur.<br>
-    Made with ❤️ by <b>TamilCrafters Studio</b> · v1.7.5 (1 Dec)
+    Made with ❤️ by <b>TamilCrafters Studio</b> · v1.7.6 (1 Dec)
   </footer>
 </main>
 
